@@ -12,6 +12,8 @@ software distributed under the License is distributed on an
 KIND, either express or implied.  See the License for the
 specific language governing permissions and limitations
 under the License.
+
+Modified 2026-12-19 in the Kurry/gs-quant fork: accepts a data source other than the Goldman Sachs service.
 """
 
 import datetime as dt
@@ -99,6 +101,7 @@ class RiskModel:
     def __init__(self, id_: str, name: str):
         self.__id: str = id_
         self.__name: str = name
+        self.data_source = None
 
     @property
     def id(self) -> str:
@@ -160,6 +163,10 @@ class MarqueeRiskModel(RiskModel):
         )
         self.__description: str = description
         self.__expected_update_time = expected_update_time
+
+    def _source(self, default):
+        """Where model data is read from: `data_source` when it is set, otherwise the given service"""
+        return default if self.data_source is None else self.data_source
 
     @property
     def type(self) -> RiskModelType:
@@ -291,7 +298,9 @@ class MarqueeRiskModel(RiskModel):
         """
         return [
             dt.datetime.strptime(date, "%Y-%m-%d").date()
-            for date in GsRiskModelApi.get_risk_model_dates(self.id, start_date, end_date, event_type=event_type)
+            for date in self._source(GsRiskModelApi).get_risk_model_dates(
+                self.id, start_date, end_date, event_type=event_type
+            )
         ]
 
     def get_calendar(self, start_date: dt.date = None, end_date: dt.date = None) -> RiskModelCalendar:
@@ -320,7 +329,7 @@ class MarqueeRiskModel(RiskModel):
 
         :func:`get_most_recent_date_from_calendar` :func:`get_dates` :func:`get_missing_dates`
         """
-        calendar = GsRiskModelApi.get_risk_model_calendar(self.id)
+        calendar = self._source(GsRiskModelApi).get_risk_model_calendar(self.id)
         if not start_date and not end_date:
             return calendar
         start_idx = get_closest_date_index(start_date, calendar.business_dates, 'after') if start_date else 0
@@ -497,6 +506,7 @@ class MarqueeRiskModel(RiskModel):
             tooltip=factor.get('tooltip'),
             description=factor.get('description'),
             glossary_description=factor.get('glossaryDescription'),
+            data_source=self.data_source,
         )
 
     def get_many_factors(
@@ -665,7 +675,7 @@ class MarqueeRiskModel(RiskModel):
         :func:`get_many_factors :func:`get_factor_returns_by_name`
         """
         factor_categories = category_filter if category_filter else []
-        intraday_factor_data = GsFactorRiskModelApi.get_risk_model_factor_data_intraday(
+        intraday_factor_data = self._source(GsFactorRiskModelApi).get_risk_model_factor_data_intraday(
             self.id,
             start_time=start_time,
             end_time=end_time,
@@ -774,7 +784,7 @@ class MarqueeRiskModel(RiskModel):
             if factor_categories:
                 raise ValueError('Category filter is not applicable while requesting the FactorType as Category')
             factor_categories = ['Aggregations']
-        factor_data = GsFactorRiskModelApi.get_risk_model_factor_data(
+        factor_data = self._source(GsFactorRiskModelApi).get_risk_model_factor_data(
             self.id,
             start_date,
             end_date,
@@ -1222,7 +1232,7 @@ class MarqueeRiskModel(RiskModel):
         if factors:
             factors = [f.name if isinstance(f, Factor) else f for f in factors]
         try:
-            return GsFactorRiskModelApi.get_risk_model_data(
+            return self._source(GsFactorRiskModelApi).get_risk_model_data(
                 model_id=self.id,
                 start_date=start_date,
                 end_date=end_date,
@@ -1391,7 +1401,7 @@ class MarqueeRiskModel(RiskModel):
         for i, batch in enumerate(asset_batches):
             logging.info(f'Fetching batch {i + 1}/{n_batches} ({len(batch)} assets) for model {self.id}...')
             try:
-                response = GsFactorRiskModelApi.get_risk_model_data(
+                response = self._source(GsFactorRiskModelApi).get_risk_model_data(
                     model_id=self.id,
                     start_date=date,
                     end_date=date,
