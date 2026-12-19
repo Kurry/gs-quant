@@ -12,6 +12,8 @@ software distributed under the License is distributed on an
 KIND, either express or implied.  See the License for the
 specific language governing permissions and limitations
 under the License.
+
+Modified 2026-12-19 in the Kurry/gs-quant fork: accepts a data source other than the Goldman Sachs service.
 """
 
 import datetime as dt
@@ -57,6 +59,7 @@ class Factor:
         tooltip: str = None,
         description: str = None,
         glossary_description: str = None,
+        data_source=None,
     ):
         self.__risk_model_id = risk_model_id
         self.__id = id_
@@ -66,6 +69,7 @@ class Factor:
         self.__tooltip = tooltip
         self.__description = description
         self.__glossary_description = glossary_description
+        self.__data_source = data_source
 
     @property
     def id(self):
@@ -96,6 +100,11 @@ class Factor:
         return self.__glossary_description
 
     @property
+    def data_source(self):
+        """Where factor data is read from: any object with the read methods of GsFactorRiskModelApi"""
+        return GsFactorRiskModelApi if self.__data_source is None else self.__data_source
+
+    @property
     def risk_model_id(self):
         return self.__risk_model_id
 
@@ -108,7 +117,7 @@ class Factor:
     ) -> Union[dict, pd.DataFrame]:
         """Retrieve a Dataframe or Dictionary of date->covariance values between this factor and another for a date
         range"""
-        covariance_data_raw = GsFactorRiskModelApi.get_risk_model_data(
+        covariance_data_raw = self.data_source.get_risk_model_data(
             self.risk_model_id,
             start_date,
             end_date,
@@ -153,7 +162,7 @@ class Factor:
         format: ReturnFormat = ReturnFormat.DATA_FRAME,
     ) -> Union[dict, pd.DataFrame]:
         """Retrieve a Dataframe or Dictionary of date->volatility values for a factor over a date range"""
-        volatility_raw_data = GsFactorRiskModelApi.get_risk_model_data(
+        volatility_raw_data = self.data_source.get_risk_model_data(
             self.risk_model_id,
             start_date,
             end_date,
@@ -182,7 +191,7 @@ class Factor:
         """Retrieve a Dataframe or Dictionary of date->correlation values between this factor and another for a date
         range"""
 
-        raw_data = GsFactorRiskModelApi.get_risk_model_data(
+        raw_data = self.data_source.get_risk_model_data(
             self.risk_model_id,
             start_date,
             end_date,
@@ -215,7 +224,7 @@ class Factor:
         format: ReturnFormat = ReturnFormat.DATA_FRAME,
     ) -> Union[dict, pd.DataFrame]:
         """Retrieve a Dataframe or Dictionary of date->factor return values for a date range"""
-        factor_returns_raw = GsFactorRiskModelApi.get_risk_model_data(
+        factor_returns_raw = self.data_source.get_risk_model_data(
             self.risk_model_id,
             start_date,
             end_date,
@@ -253,7 +262,7 @@ class Factor:
 
         while current_start < end_time:
             current_end = min(current_start + max_interval, end_time)
-            factor_returns_batch = GsFactorRiskModelApi.get_risk_model_factor_data_intraday(
+            factor_returns_batch = self.data_source.get_risk_model_factor_data_intraday(
                 self.risk_model_id, current_start, current_end, data_source=data_source, factors=[self.name]
             )
             all_data.extend(factor_returns_batch)
@@ -283,7 +292,7 @@ class Factor:
     ):
         """Retrieves a timeseries of factor mimicking portfolios for a date range."""
 
-        results = GsFactorRiskModelApi.get_risk_model_data(
+        results = self.data_source.get_risk_model_data(
             self.risk_model_id,
             start_date,
             end_date,

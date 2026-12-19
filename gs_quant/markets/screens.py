@@ -12,6 +12,8 @@ software distributed under the License is distributed on an
 KIND, either express or implied.  See the License for the
 specific language governing permissions and limitations
 under the License.
+
+Modified 2026-12-19 in the Kurry/gs-quant fork: accepts a data source other than the Goldman Sachs service.
 """
 
 import datetime as dt
@@ -359,12 +361,19 @@ class ScreenFilters:
 class Screen:
     """ "Private variables"""
 
-    def __init__(self, filters: ScreenFilters = None, screen_id: str = None, name: str = None):
+    def __init__(
+        self,
+        filters: Union[ScreenFilters, dict[str, Union[RangeFilter, CheckboxFilter]]] = None,
+        screen_id: str = None,
+        name: str = None,
+        data_source=None,
+    ):
         if not filters:
             self.__filters = ScreenFilters()
         else:
             self.__filters = filters
 
+        self.data_source = data_source
         self.__id = screen_id
         self.__name = name if name is not None else f"Screen {dt.date.today().strftime('%d-%b-%Y')}"
 
@@ -395,9 +404,12 @@ class Screen:
 
     def calculate(self, format_: str = None):
         """Applies screen filters, returning assets that satisfy the condition(s)"""
-        filters = self.__to_target_filters()
-        payload = AssetScreenerRequest(filters=filters)
-        assets = GsScreenApi.calculate(payload)
+        if self.data_source is None:
+            filters = self.__to_target_filters()
+            payload = AssetScreenerRequest(filters=filters)
+            assets = GsScreenApi.calculate(payload)
+        else:
+            assets = {'results': self.data_source.screen(self.__filters)}
         dataframe = pd.DataFrame(assets)
         if format_ == 'json':
             return dataframe['results'].to_json(indent=4)
